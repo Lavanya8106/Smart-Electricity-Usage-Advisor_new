@@ -32,7 +32,27 @@
 
         <!-- Dashboard -->
         <section class="section" id="dashboard">
+<div class="voice-assistant">
+    <h2>Talk to your Energy Advisor</h2>
+    <p>Ask about usage, bills, rooms, alerts, or saving tips.</p>
 
+    <form id="voiceForm">
+        <button type="button" id="voiceButton">🎙 Ask by voice</button>
+        <input id="voiceQuestion" type="text"
+               placeholder="Try: Which room uses the most energy?">
+        <button type="submit">Ask</button>
+    </form>
+
+    <p id="voiceStatus" aria-live="polite">
+        Select “Ask by voice” or type a question.
+    </p>
+    <div id="voiceAnswer" aria-live="polite">Your answer will appear here.</div>
+
+    <small>
+        Answers use dashboard estimates, not live meter readings.
+        Your browser may process voice recognition online; typing is also available.
+    </small>
+</div>
             <div class="section-heading">
                 <h1>Smart Electricity Usage Advisor</h1>
                 <p id="currentDate"></p>

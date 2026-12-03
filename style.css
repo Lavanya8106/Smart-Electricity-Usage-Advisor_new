@@ -469,6 +469,80 @@ html {
     color: #174d40;
 }
 
+/* Voice energy advisor */
+.voice-assistant {
+    padding: 20px;
+    margin: 0 0 24px;
+    background: #f1f8f5;
+    border: 1px solid #dcebe4;
+    border-radius: 10px;
+}
+
+.voice-assistant h2 {
+    margin-bottom: 7px;
+    color: #174d40;
+}
+
+.voice-assistant p {
+    color: #64736c;
+    line-height: 1.5;
+}
+
+.voice-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 16px 0 10px;
+}
+
+.voice-form input {
+    flex: 1 1 250px;
+    min-width: 0;
+    padding: 11px 12px;
+    border: 1px solid #cfd9d4;
+    border-radius: 7px;
+    font-size: 14px;
+}
+
+.voice-submit {
+    background: #286b5c;
+}
+
+.voice-submit:hover {
+    background: #205747;
+}
+
+.voice-status {
+    min-height: 20px;
+    font-size: 13px;
+}
+
+.voice-answer {
+    margin-top: 10px;
+    padding: 13px 15px;
+    background: white;
+    border-left: 4px solid #239b76;
+    border-radius: 5px;
+    line-height: 1.5;
+}
+
+.voice-note {
+    margin-top: 10px;
+    font-size: 12px;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
 @media (max-width: 1000px) {
     .dashboard-cards {
         grid-template-columns: repeat(2, 1fr);
@@ -477,37 +551,6 @@ html {
 
 @media (max-width: 650px) {
     .dashboard-cards {
-        grid-template-columns: 1fr;
-    }
-}
-
-
-/* ===== Live usage & forecast ===== */
-
-.live-cards {
-    grid-template-columns: repeat(3, 1fr);
-    margin-bottom: 20px;
-}
-
-.live-dot {
-    font-size: 12px;
-    padding: 6px 12px;
-    border-radius: 20px;
-    background: #eeeeee;
-    color: #666666;
-}
-
-.live-dot.on {
-    background: #e0f4e8;
-    color: #18834a;
-}
-
-#liveChart .bar-item span {
-    font-size: 10px;
-}
-
-@media (max-width: 650px) {
-    .live-cards {
         grid-template-columns: 1fr;
     }
 }

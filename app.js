@@ -316,86 +316,212 @@ async function deleteAppliance(id) {
 }
 
 
-// 17. Live usage + model forecast (refreshes by itself)
-async function loadLive() {
+// 16. Voice and typed questions about dashboard estimates
+function setupVoiceAssistant() {
+    const voiceButton = document.getElementById("voiceButton");
+    const voiceForm = document.getElementById("voiceForm");
+    const questionInput = document.getElementById("voiceQuestion");
+    const status = document.getElementById("voiceStatus");
+    const answer = document.getElementById("voiceAnswer");
 
-    try {
-        const live = await api("/api/live");
-        const forecast = await api("/api/forecast");
+    function speak(text) {
+        if (!("speechSynthesis" in window)) return;
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = "en-IN";
+        window.speechSynthesis.speak(utterance);
+    }
 
-        showLiveChart(live.readings);
-
-        const status = document.getElementById("liveStatus");
-        const box = document.getElementById("forecastAdvice");
-        box.innerHTML = "";
-
-        if (!forecast.available) {
-            status.textContent = "Waiting for data";
-            status.className = "live-dot";
-            const msg = document.createElement("div");
-            msg.className = "recommendation";
-            msg.textContent = forecast.message;
-            box.appendChild(msg);
+    async function answerQuestion(question, speakAnswer = false) {
+        const query = question.trim().toLowerCase();
+        if (!query) {
+            status.textContent = "Ask or type a question first.";
             return;
         }
 
-        status.textContent = "Live";
-        status.className = "live-dot on";
+        status.textContent = "Checking the latest dashboard estimates...";
+        try {
+            const data = await api("/api/summary");
+            const room = data.rooms.find(item => query.includes(item.name.toLowerCase()));
+            let response;
 
-        document.getElementById("liveCurrent").textContent   = forecast.current.toFixed(2) + " kW";
-        document.getElementById("livePredicted").textContent = forecast.predicted.toFixed(2) + " kW";
-        document.getElementById("liveAverage").textContent   = forecast.average.toFixed(2) + " kW";
+            if (room) {
+                response = `${room.name} is estimated to use ${room.energy.toFixed(2)} kilowatt-hours per day. Its status is ${room.status}.`;
+            } else if (["bill", "cost", "rupee", "rupees"].some(word => query.includes(word))) {
+                response = `The estimated bill is ${data.daily_bill.toFixed(2)} rupees per day, or about ${data.monthly_bill.toFixed(0)} rupees for 30 days.`;
+            } else if (["alert", "problem", "high usage", "warning"].some(word => query.includes(word))) {
+                response = data.alerts.length ? data.alerts.join(" ") : "There are no high-usage alerts in the current estimate.";
+            } else if (["tip", "advice", "save", "recommend", "suggestion"].some(word => query.includes(word))) {
+                response = data.recommendations[0] || "There are no recommendations right now.";
+            } else if (["which room", "highest room", "most energy", "biggest user", "uses the most"].some(word => query.includes(word))) {
+                const highestRoom = [...data.rooms].sort((a, b) => b.energy - a.energy)[0];
+                response = highestRoom
+                    ? `${highestRoom.name} has the highest estimated daily usage at ${highestRoom.energy.toFixed(2)} kilowatt-hours.`
+                    : "There are no rooms in the dashboard yet.";
+            } else if (["usage", "energy", "electricity", "consumption", "kilowatt", "kwh"].some(word => query.includes(word))) {
+                response = `The estimated total usage is ${data.total_energy.toFixed(2)} kilowatt-hours per day across the listed appliances.`;
+            } else {
+                response = "Try asking: How much energy do we use? Which room uses the most? What is the estimated bill? Are there any alerts? Give me a saving tip.";
+            }
 
-        const advice = document.createElement("div");
-        advice.className = forecast.level === "high" ? "alert" : "recommendation";
-        advice.textContent = forecast.advice;
-        box.appendChild(advice);
-
-    } catch (error) {
-        console.error(error);      // no popup: this runs every few seconds
+            answer.textContent = response;
+            status.textContent = "Answer ready.";
+            if (speakAnswer) speak(response);
+        } catch (error) {
+            status.textContent = "I couldn't load the dashboard data. Check that the Flask app is running.";
+            answer.textContent = error.message;
+        }
     }
-}
 
+    voiceForm.addEventListener("submit", event => {
+        event.preventDefault();
+        answerQuestion(questionInput.value, true);
+    });
 
-// 18. Live bar chart (last readings)
-function showLiveChart(readings) {
-
-    const chart = document.getElementById("liveChart");
-    chart.innerHTML = "";
-
-    if (readings.length === 0) {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+        voiceButton.disabled = true;
+        voiceButton.title = "Voice input is not supported in this browser. You can type a question instead.";
+        status.textContent = "Voice input is not supported in this browser. Type a question below instead.";
         return;
     }
 
-    const maxValue = Math.max(...readings.map(r => r.power_kw), 0.1);
+    const recognition = new SpeechRecognition();
+    recognition.lang = "en-IN";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
 
-    readings.forEach(r => {
-        const item = document.createElement("div");
-        item.className = "bar-item";
-
-        const value = document.createElement("span");
-        value.textContent = r.power_kw.toFixed(1);
-
-        const bar = document.createElement("div");
-        bar.className = "bar";
-        bar.style.height = Math.max((r.power_kw / maxValue) * 130, 4) + "px";
-
-        const label = document.createElement("span");
-        label.textContent = r.ts.slice(11, 19);
-
-        item.appendChild(value);
-        item.appendChild(bar);
-        item.appendChild(label);
-        chart.appendChild(item);
+    voiceButton.addEventListener("click", () => {
+        status.textContent = "Listening... Ask one question.";
+        try {
+            recognition.start();
+        } catch (error) {
+            status.textContent = "Voice input is already starting. Please wait a moment and try again.";
+        }
     });
+
+    recognition.onresult = event => {
+        const question = event.results[0][0].transcript;
+        questionInput.value = question;
+        status.textContent = `I heard: “${question}”`;
+        answerQuestion(question, true);
+    };
+
+    recognition.onerror = event => {
+        status.textContent = event.error === "not-allowed"
+            ? "Microphone permission was blocked. Allow microphone access or type your question."
+            : `Voice input error: ${event.error}. You can type your question instead.`;
+    };
+
+    recognition.onend = () => {
+        if (status.textContent === "Listening... Ask one question.") {
+            status.textContent = "No speech was detected. Try again or type your question.";
+        }
+    };
 }
 
+function setupVoiceAssistant() {
+    const micButton = document.getElementById("voiceButton");
+    const form = document.getElementById("voiceForm");
+    const input = document.getElementById("voiceQuestion");
+    const status = document.getElementById("voiceStatus");
+    const answer = document.getElementById("voiceAnswer");
 
-// 19. Start when page opens
+    function speak(text) {
+        if (!("speechSynthesis" in window)) return;
+        window.speechSynthesis.cancel();
+        const message = new SpeechSynthesisUtterance(text);
+        message.lang = "en-IN";
+        window.speechSynthesis.speak(message);
+    }
+
+    async function answerQuestion(question, readAloud = true) {
+        const q = question.trim().toLowerCase();
+        if (!q) {
+            status.textContent = "Ask or type a question first.";
+            return;
+        }
+
+        status.textContent = "Checking the dashboard...";
+        try {
+            const data = await api("/api/summary");
+            const room = data.rooms.find(r => q.includes(r.name.toLowerCase()));
+            let reply;
+
+            if (room) {
+                reply = `${room.name} is estimated to use ${room.energy.toFixed(2)} kilowatt-hours per day. Status: ${room.status}.`;
+            } else if (q.includes("bill") || q.includes("cost")) {
+                reply = `The estimated bill is ${data.daily_bill.toFixed(2)} rupees per day and about ${data.monthly_bill.toFixed(0)} rupees for 30 days.`;
+            } else if (q.includes("alert") || q.includes("problem")) {
+                reply = data.alerts.length
+                    ? data.alerts.join(" ")
+                    : "There are no high-usage alerts in the current estimate.";
+            } else if (q.includes("tip") || q.includes("advice") || q.includes("save")) {
+                reply = data.recommendations[0] || "There are no recommendations right now.";
+            } else if (q.includes("which room") || q.includes("most energy")) {
+                const topRoom = [...data.rooms].sort((a, b) => b.energy - a.energy)[0];
+                reply = topRoom
+                    ? `${topRoom.name} has the highest estimated use at ${topRoom.energy.toFixed(2)} kilowatt-hours per day.`
+                    : "There are no rooms yet.";
+            } else {
+                reply = `The estimated total use is ${data.total_energy.toFixed(2)} kilowatt-hours per day.`;
+            }
+
+            answer.textContent = reply;
+            status.textContent = "Answer ready.";
+            if (readAloud) speak(reply);
+        } catch (error) {
+            status.textContent = "Could not load dashboard data. Is Flask running?";
+            answer.textContent = error.message;
+        }
+    }
+
+    form.addEventListener("submit", event => {
+        event.preventDefault();
+        answerQuestion(input.value);
+    });
+
+    const SpeechRecognition =
+        window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+        micButton.disabled = true;
+        status.textContent =
+            "Voice input is unavailable in this browser. Type a question instead.";
+        return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = "en-IN";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+
+    micButton.addEventListener("click", () => {
+        status.textContent = "Listening... Ask one question.";
+        try {
+            recognition.start();
+        } catch {
+            status.textContent = "Voice input is starting. Please try again in a moment.";
+        }
+    });
+
+    recognition.onresult = event => {
+        const question = event.results[0][0].transcript;
+        input.value = question;
+        answerQuestion(question, true);
+    };
+
+    recognition.onerror = event => {
+        status.textContent =
+            event.error === "not-allowed"
+                ? "Allow microphone access, or type your question."
+                : `Voice input error: ${event.error}. You can type instead.`;
+    };
+}
+// 17. Start when page opens
 document.addEventListener("DOMContentLoaded", function () {
     displayDate();
+    setupVoiceAssistant();
     loadDashboard();
-    loadLive();
-    setInterval(loadLive, 5000);        // live section every 5 seconds
-    setInterval(loadDashboard, 30000);  // whole dashboard (incl. advice) every 30 seconds
 });
